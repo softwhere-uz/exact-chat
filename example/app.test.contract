@@ -1,0 +1,124 @@
+// exact-chat's contract tests, through the example. The dates depend on the
+// launch: noon UTC on Monday 23 November 2026, so the history's ten days end
+// with message 600 (a photo from Ada; 597 is the person's own, read) and
+// today opens at message 571.
+epoch "2026-11-23T12:00:00Z"
+time-zone "UTC"
+locale "en-GB"
+
+test "opens at the newest message under today's pill"
+  clock data
+  expect tree has "chat-message-600"
+  expect tree has "chat-message-600-image"
+  expect text "chat-message-600-time" == "11:38"
+  expect state page.messages.10 .day == "Today"
+  expect state page.messages.10 .id == "571"
+  expect state page.messages.11 .day == ""
+  expect text "chat-message-597-body" == "That bracket is in the wrong place."
+  expect tree has "chat-message-597-status-read"
+  expect state page.hasOlder == true
+
+test "a send shows sending, then sent, then Ada types and answers"
+  clock data
+  type "chat-composer" "Yes, at noon"
+  expect enabled "chat-send"
+  tap "chat-send"
+  clock data
+  expect text "chat-composer" == ""
+  expect disabled "chat-send"
+  expect text "chat-message-601-body" == "Yes, at noon"
+  expect tree has "chat-message-601-status-sending"
+  clock +700
+  clock data
+  expect tree has "chat-message-601-status-sent"
+  expect tree has "chat-typing"
+  clock +1800
+  clock data
+  expect tree missing "chat-typing"
+  expect tree has "chat-message-602"
+  expect tree has "chat-message-601-status-read"
+
+test "an offline send fails and Retry sends it again"
+  clock data
+  tap "offline"
+  type "chat-composer" "Hello?"
+  tap "chat-send"
+  clock data
+  clock +700
+  clock data
+  expect tree has "chat-message-601-status-failed"
+  expect tree has "chat-message-601-retry"
+  tap "offline"
+  tap "chat-message-601-retry"
+  clock data
+  expect tree has "chat-message-601-status-sending"
+  expect tree missing "chat-message-601-retry"
+  clock +700
+  clock data
+  expect tree has "chat-message-601-status-sent"
+
+test "reply from the long-press menu quotes the message"
+  clock data
+  tap "chat-message-596-bubble" contextmenu
+  tap "chat-menu-reply"
+  expect tree has "chat-reply"
+  type "chat-composer" "Agreed"
+  tap "chat-send"
+  clock data
+  expect tree missing "chat-reply"
+  expect text "chat-message-601-quote" == "Ada LovelaceTea first, then the tables."
+
+test "cancel drops the reply"
+  clock data
+  tap "chat-message-596-bubble" contextmenu
+  tap "chat-menu-reply"
+  tap "chat-reply-cancel"
+  expect tree missing "chat-reply"
+
+test "copy tells the person, and delete is offered on their own messages only"
+  clock data
+  tap "chat-message-596-bubble" contextmenu
+  expect tree missing "chat-menu-delete"
+  tap "chat-menu-copy"
+  expect text "status" == "Copied"
+  clock +1500
+  expect text "status" == "Example chat"
+  tap "chat-message-597-bubble" contextmenu
+  tap "chat-menu-delete"
+  clock data
+  expect tree missing "chat-message-597"
+
+test "a quoted reply scrolls to its original"
+  clock data
+  expect text "chat-message-595-quote" == "YouI think the loop needs one more variable."
+  tap "chat-message-595-quote"
+  clock settle
+  expect tree has "chat-message-594"
+
+test "a photo opens in the viewer"
+  clock data
+  expect tree has "chat-message-600-image"
+  tap "chat-message-600-image"
+  expect tree has "viewer"
+  tap "viewer-close"
+  clock settle
+
+test "scrolling back loads older messages"
+  clock data
+  expect tree missing "chat-message-540"
+  tap "chat-list" drag 0 3000
+  clock data
+  tap "chat-list" drag 0 3000
+  clock data
+  clock settle
+  expect state limit >= 80
+  expect tree missing "chat-loading"
+  expect state page.hasOlder == true
+
+test "right to left in Arabic"
+  locale "ar"
+  clock data
+  expect text "name" == "آدا لوفليس"
+  expect state page.messages.10 .day == "اليوم"
+  expect text "chat-message-600-time" == "11:38 ص"
+  expect tree has "chat-send"

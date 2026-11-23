@@ -1,0 +1,71 @@
+// exact-chat: the records a thread draws. Every word here is the app's own
+// (a name, a time, a label): the package has no words of its own.
+
+// One message, as the thread draws it. `exact-chat/data`'s
+// `prepareMessages` builds these from the app's own records in app.ts.
+//
+// - `mine`: the person's own message (the end side, the accent fill).
+// - `author`, `avatar`, `initials`: who wrote it; `avatar` is an image URL
+//   or "" for the initials.
+// - `time`: the time shown under the body ("14:05"); `day`: the day
+//   separator's text above it ("Today"), or "" for none.
+// - `status`: an own message's delivery: "sending", "sent", "delivered",
+//   "read" or "failed" (a failed one offers Retry); "" for none.
+// - `image`, `imageAlt`, `imageRatio`: a picture by URL, its description
+//   and its width over its height (0: 4/3); `image` "" for none.
+// - `replyId`, `replyAuthor`, `replyBody`: the message this one answers,
+//   quoted above the body; `replyId` "" for none.
+// - `deletable`: the long-press menu offers Delete.
+// - `first`, `last`: the message starts or ends a run by one author (the
+//   author's name shows on the first, the avatar on the last).
+shape ChatMessage
+  id: string
+  body: string
+  mine: bool
+  author: string
+  avatar: string
+  initials: string
+  time: string
+  day: string
+  status: string
+  image: string
+  imageAlt: string
+  imageRatio: number
+  replyId: string
+  replyAuthor: string
+  replyBody: string
+  deletable: bool
+  first: bool
+  last: bool
+
+// The message the composer answers: shown over the field with a close
+// button. `id` "" for none.
+shape ChatReplyDraft
+  id: string
+  author: string
+  body: string
+
+// Every word the thread shows or reads aloud, in the app's language. A menu
+// label left "" hides that item.
+shape ChatStrings
+  placeholder: string
+  send: string
+  sending: string
+  sent: string
+  delivered: string
+  read: string
+  failed: string
+  retry: string
+  copy: string
+  reply: string
+  delete: string
+  actions: string
+  replyingTo: string
+  cancelReply: string
+  loadingOlder: string
+  image: string
+  transcript: string
+
+// What the thread reads of the screen: reduced motion.
+shape ChatViewport
+  prefersReducedMotion: bool

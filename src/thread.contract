@@ -1,0 +1,117 @@
+// exact-chat: a whole conversation: the transcript (a virtualized list that
+// opens at the newest message and follows each new one), the typing
+// indicator under it, the long-press menu, and the composer.
+//
+// The app owns the messages and every write: it passes `messages` (oldest
+// first), handles `send`, `act`, `retry` and `loadOlder`, and gets each
+// message's id back. Older messages land at the top with the reader's place
+// kept.
+
+use ChatMessage, ChatStrings, ChatReplyDraft from "./shapes.contract"
+use ChatBubble from "./bubble.contract"
+use ChatTyping from "./typing.contract"
+use ChatComposer from "./composer.contract"
+
+component ChatThread
+  props
+    id: string
+    messages: ChatMessage[]
+    strings: ChatStrings
+    draft: string
+    edit: action
+    send: action
+    canSend: bool
+    reply: ChatReplyDraft
+    cancelReply: action
+    typing: string
+    hasOlder: bool
+    loadingOlder: bool
+    loadOlder: action
+    act: action
+    retry: action
+    openImage: action
+    showAvatars: bool
+    showAuthors: bool
+  state aimed = ""
+  state anchorKey = ""
+  state atTop = false
+  derive firstId = match messages.at(0) { case some(m) => m.id, case none => "" }
+  derive lastId = match messages.at(-1) { case some(m) => m.id, case none => "" }
+  derive aimedDeletable = messages.filter(m => m.id == aimed and m.deletable).length > 0
+
+  // The start of the list asks for older messages once per page: the
+  // reader's first row is kept so the page lands above it.
+  action older
+    if hasOlder and not loadingOlder and anchorKey == "" and firstId != ""
+      anchorKey = firstId
+      loadOlder()
+  action moved(x: number, y: number, e: ScrollEvent)
+    if (y <= 1) != atTop
+      atTop = y <= 1
+    if y < e.clientHeight and hasOlder and not loadingOlder and anchorKey == "" and firstId != ""
+      anchorKey = firstId
+      loadOlder()
+  task landing when anchorKey != "" key=firstId
+    after(1, landed)
+  task settled when anchorKey != "" and not loadingOlder
+    after(1, landed)
+  // A page that lands while the list sits at its very top puts the reader's
+  // old first message back at the top.
+  action landed
+    if firstId != anchorKey and atTop
+      scrollIntoView("chat-list", anchorKey, block="start")
+    if firstId != anchorKey or not loadingOlder
+      anchorKey = ""
+
+  // The person's own new message brings the transcript to the end.
+  task ownMessage when messages.filter(m => m.id == lastId and m.mine and m.status == "sending").length > 0 key=lastId
+    after(1, toEnd)
+  action toEnd
+    scrollIntoView("chat-list", lastId, block="end")
+
+  action aim(mid: string)
+    aimed = mid
+  action pick(kind: string)
+    act(aimed, kind)
+  action retryOne(mid: string)
+    retry(mid)
+  action openOne(mid: string)
+    openImage(mid)
+  action jump(rid: string)
+    if messages.filter(m => m.id == rid).length > 0
+      scrollIntoView("chat-list", rid, block="center")
+  action post
+    if canSend and draft.trim() != ""
+      send()
+    focus("chat-composer")
+
+  view
+    column flex=1 min-height=0 position="relative" testId=id
+      list id="chat-list" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true reachstart=older scroll=moved estimated-item-height=56 flex=1 min-height=0 aria-label=strings.transcript testId=`${id}-list`
+        for m in messages key=m.id
+          ChatBubble(message=m, strings=strings, showAvatar=showAvatars, showAuthor=showAuthors, menu="chat-menu", aim=aim(m.id), retry=retryOne(m.id), jump=jump(m.replyId), openImage=openOne(m.id), testId=`${id}-message-${m.id}`)
+      // Under the list rather than its last row: a child after a virtualized
+      // list's `for` stops Exact's web accessibility-tree reader
+      // (`TypeError: t.getAttribute is not a function`).
+      if typing != ""
+        ChatTyping(label=typing, testId=`${id}-typing`)
+      if loadingOlder
+        row position="absolute" top=8 left=0 right=0 justify-content="center" pointer-events="none"
+          row gap=8 align-items="center" padding="4px 12px" border-radius=12 background-color="-exact-secondary-background" role="status" aria-label=strings.loadingOlder testId=`${id}-loading`
+            progress aria-hidden="true"
+            text strings.loadingOlder font="-exact-caption1" color="-exact-secondary-label"
+      column id="chat-menu" popover="auto" role="menu" aria-label=strings.actions
+        if strings.reply != ""
+          button press=pick("reply") popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-reply`
+            image "symbol:reply"
+            text strings.reply
+        if strings.copy != ""
+          button press=pick("copy") popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-copy`
+            image "symbol:copy"
+            text strings.copy
+        if strings.delete != "" and aimedDeletable
+          hr
+          button press=pick("delete") destructive=true popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-delete`
+            image "symbol:delete"
+            text strings.delete
+      ChatComposer(id=id, draft=draft, edit=edit, post=post, canSend=canSend, strings=strings, reply=reply, cancelReply=cancelReply)

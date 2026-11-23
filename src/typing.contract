@@ -1,0 +1,21 @@
+// exact-chat: "Ada is typing": three dots in an incoming bubble that rise
+// and fall in turn. The app's `label` is what a screen reader says (a live
+// status); the dots hold still when the person asks for reduced motion.
+
+use ChatViewport from "./shapes.contract"
+
+keyframes chatTypingDot
+  0% opacity=0.35 translate="0px 0px"
+  30% opacity=1 translate="0px -3px"
+  60% opacity=0.35 translate="0px 0px"
+
+component ChatTyping
+  props
+    label: string
+    testId: string
+  resource screen = exactViewport() as shape ChatViewport
+  view
+    row padding="4px 12px 8px" justify-content="flex-start"
+      row gap=4 align-items="center" padding="12px 14px" border-radius=18 background-color="-exact-fill" role="status" aria-label=label testId=testId
+        for i in range(3) key=`${i}`
+          view width=7 height=7 border-radius=4 background-color="-exact-secondary-label" opacity=(screen.prefersReducedMotion ? 0.6 : 1) animation=(screen.prefersReducedMotion ? "none" : `chatTypingDot 1.2s ${i * 160}ms ease-in-out infinite`) aria-hidden="true"

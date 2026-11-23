@@ -1,0 +1,23 @@
+{
+  "host": {
+    "web": {},
+    "linux": {},
+    "android": {}
+  },
+  "deploy": {
+    "store": {
+      "web": "0",
+      "linux": "0"
+    }
+  },
+  "$schema": ".exact/checkout/scripts/app.schema.json",
+  "name": "ExactChatExample",
+  "short_name": "ExactChatExample",
+  "id": "uz.softwhere.exactchatexample",
+  "start_url": "/",
+  "display": "standalone",
+  "app": {
+    "id": "uz.softwhere.exactchatexample",
+    "name": "ExactChatExample"
+  }
+}

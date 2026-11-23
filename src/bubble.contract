@@ -1,0 +1,77 @@
+// exact-chat: one message: its day pill when it opens a day, then its
+// bubble (a quoted reply, a picture, the body), with the time and, on the
+// person's own messages, the delivery status under it. The person's own
+// sit at the end side in the accent colour; others' at the start side on a
+// neutral fill, with the author's avatar beside the last of a run. Sides
+// follow the writing direction, so right to left they swap.
+
+use ChatMessage, ChatStrings from "./shapes.contract"
+use ChatAvatar from "./avatar.contract"
+use ChatDay from "./day.contract"
+
+// The status words for a screen reader, and the glyph, for an own message.
+fn chatStatusLabel(status: string, strings: ChatStrings): string = status == "sending" ? strings.sending : (status == "sent" ? strings.sent : (status == "delivered" ? strings.delivered : (status == "read" ? strings.read : (status == "failed" ? strings.failed : ""))))
+fn chatStatusSymbol(status: string): string = status == "sending" ? "symbol:history" : (status == "failed" ? "symbol:alert-fill" : "symbol:checkmark")
+fn chatStatusTint(status: string): string = status == "failed" ? "-exact-system-red" : (status == "read" ? "AccentColor" : "-exact-secondary-label")
+// A picture's CSS aspect-ratio, its width over its height (0: 4/3).
+fn chatImageRatio(ratio: number): string = ratio > 0 ? `${ratio}` : "1.3333"
+
+// The quoted message above a reply's body. Pressing it scrolls to the
+// original when it is loaded (`jump`). It wraps, so it grows with the text
+// size; `prepareMessages` shortens a long quote to its first 140 characters.
+component ChatQuote
+  props
+    author: string
+    body: string
+    mine: bool
+    jump: action
+    testId: string
+  view
+    button press=jump appearance="none" display="flex" flex-direction="row" align-items="stretch" padding=0 margin-bottom=4 border-radius=10 overflow="hidden" background-color=(mine ? "-exact-tertiary-fill" : "-exact-secondary-fill") aria-label=`${author}: ${body}` testId=testId
+      view width=3 background-color=(mine ? "AccentColorText" : "AccentColor") aria-hidden="true"
+      column flex=1 min-width=0 align-items="flex-start" padding="4px 8px"
+        text author font="-exact-caption1" font-weight=600 color=(mine ? "AccentColorText" : "-exact-label") overflow-wrap="anywhere"
+        text body font="-exact-footnote" color=(mine ? "AccentColorText" : "-exact-label") overflow-wrap="anywhere"
+
+component ChatBubble
+  props
+    message: ChatMessage
+    strings: ChatStrings
+    showAvatar: bool
+    showAuthor: bool
+    menu: string
+    aim: action
+    retry: action
+    jump: action
+    openImage: action
+    testId: string
+  derive m = message
+  derive statusText = chatStatusLabel(m.status, strings)
+  view
+    column padding=(m.last ? "1px 12px 8px" : "1px 12px") testId=testId
+      if m.day != ""
+        ChatDay(label=m.day, testId=`${testId}-day`)
+      row justify-content=(m.mine ? "flex-end" : "flex-start") align-items="flex-end" gap=8
+        if showAvatar and not m.mine
+          if m.last
+            ChatAvatar(src=m.avatar, initials=m.initials, size=28)
+          else
+            view width=28 min-width=28 aria-hidden="true"
+        column max-width="78%" min-width=0 align-items=(m.mine ? "flex-end" : "flex-start") gap=2
+          if showAuthor and not m.mine and m.first and m.author != ""
+            text m.author font="-exact-caption1" font-weight=600 color="-exact-secondary-label" padding="0 12px" testId=`${testId}-author`
+          column padding=(m.image != "" and m.body == "" and m.replyId == "" ? 0 : "8px 12px") border-radius=18 overflow="hidden" min-width=0 background-color=(m.mine ? "AccentColor" : "-exact-fill") contextmenu=aim contextPopover=menu testId=`${testId}-bubble`
+            if m.replyId != ""
+              ChatQuote(author=m.replyAuthor, body=m.replyBody, mine=m.mine, jump=jump, testId=`${testId}-quote`)
+            if m.image != ""
+              button press=openImage appearance="none" padding=0 margin-bottom=(m.body != "" ? 6 : 0) border-radius=(m.body != "" or m.replyId != "" ? 12 : 0) overflow="hidden" aria-label=(m.imageAlt != "" ? m.imageAlt : strings.image) testId=`${testId}-image`
+                image m.image width=240 max-width="100%" aspect-ratio=chatImageRatio(m.imageRatio) object-fit="cover" background-color="-exact-secondary-fill" aria-hidden="true"
+            if m.body != ""
+              text m.body white-space="pre-line" overflow-wrap="anywhere" text-align="start" color=(m.mine ? "AccentColorText" : "-exact-label") testId=`${testId}-body`
+          row gap=4 align-items="center" flex-wrap="wrap" padding="0 6px"
+            text m.time font="-exact-caption2" color="-exact-secondary-label" font-variant-numeric="tabular-nums" white-space="nowrap" testId=`${testId}-time`
+            if m.mine and statusText != ""
+              image chatStatusSymbol(m.status) font="-exact-caption2" color=chatStatusTint(m.status) role="img" aria-label=statusText testId=`${testId}-status-${m.status}`
+          if m.mine and m.status == "failed"
+            button press=retry buttonStyle="bordered" testId=`${testId}-retry`
+              text strings.retry

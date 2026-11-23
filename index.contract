@@ -1,0 +1,16 @@
+// exact-chat: a chat UI kit for Expo Exact in Contract alone, so every host
+// draws it with no native code: a transcript that opens at the newest
+// message and pages back through older ones, bubbles with avatars, day
+// pills, times and delivery states with Retry, a typing indicator, quoted
+// replies, pictures by URL, a long-press menu and a multiline composer.
+// It talks to no server: the app passes the messages and handles the
+// writes. `exact-chat/data` turns the app's records into `ChatMessage`s
+// (days, times, runs, initials) in app.ts.
+
+use ChatMessage, ChatReplyDraft, ChatStrings, ChatViewport from "./src/shapes.contract"
+use ChatAvatar from "./src/avatar.contract"
+use ChatDay from "./src/day.contract"
+use ChatTyping from "./src/typing.contract"
+use ChatBubble, ChatQuote, chatStatusLabel from "./src/bubble.contract"
+use ChatComposer, ChatReplyBar from "./src/composer.contract"
+use ChatThread from "./src/thread.contract"

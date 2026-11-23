@@ -1,0 +1,121 @@
+// The exact-chat example: a conversation with Ada, a pretend friend that
+// app.ts plays. Everything the kit draws comes from here: the messages (600
+// over ten days, 40 at a time, more as the reader scrolls back), every word
+// (strings/en.json, strings/ar.json for right to left), and every write:
+// sending (with a pause for the network), Retry when "Offline" made a send
+// fail, Copy, Reply and Delete from the long-press menu, and a photo viewer.
+use ChatThread, ChatAvatar, ChatMessage, ChatStrings, ChatReplyDraft from "exact-chat"
+
+shape Page
+  messages: ChatMessage[]
+  hasOlder: bool
+
+shape Ack
+  ok: bool
+
+shape Time
+  epochAtZero: number
+  utcOffset: number
+  timeZone: string
+  formatLocale: string
+
+routes nav
+  chat "/"
+
+// Every word the kit shows, from the strings table in the person's language.
+fn chatStrings(): ChatStrings = ChatStrings(placeholder=t("placeholder"), send=t("send"), sending=t("sending"), sent=t("sent"), delivered=t("delivered"), read=t("read"), failed=t("failed"), retry=t("retry"), copy=t("copy"), reply=t("reply"), delete=t("delete"), actions=t("actions"), replyingTo=t("replyingTo"), cancelReply=t("cancelReply"), loadingOlder=t("loadingOlder"), image=t("image"), transcript=t("transcript"))
+
+fn bodyOf(ms: ChatMessage[], id: string): string = ms.filter(m => m.id == id).map(m => m.body).join("")
+fn imageOf(ms: ChatMessage[], id: string): string = ms.filter(m => m.id == id).map(m => m.image).join("")
+fn altOf(ms: ChatMessage[], id: string): string = ms.filter(m => m.id == id).map(m => m.imageAlt).join("")
+fn replyOf(ms: ChatMessage[], id: string, you: string, photo: string): ChatReplyDraft = ChatReplyDraft(id=(id != "" and ms.filter(m => m.id == id).length > 0 ? id : ""), author=ms.filter(m => m.id == id).map(m => (m.mine ? you : m.author)).join(""), body=ms.filter(m => m.id == id).map(m => (m.body != "" ? m.body : photo)).join(""))
+
+component Example
+  resource time = exactTime() as shape Time
+  state limit = 40
+  state draft = ""
+  state replyId = ""
+  state offline = false
+  state typing = false
+  state notice = ""
+  state viewing = ""
+  resource page = loadThread(limit, time.utcOffset, time.timeZone, time.formatLocale, t("today"), t("yesterday"), t("you"), t("image")) with time.epochAtZero as shape Page else empty()
+  mutation sent as shape Ack refreshes page
+  mutation settled as shape Ack refreshes page then afterSettle
+  mutation arrived as shape Ack refreshes page
+  mutation retried as shape Ack refreshes page
+  mutation removed as shape Ack refreshes page
+  derive strings = chatStrings()
+  derive sending = page.messages.filter(m => m.status == "sending").length > 0
+  derive reply = replyOf(page.messages, replyId, t("you"), t("image"))
+  derive now = time.epochAtZero + performanceNow()
+
+  // A send waits a moment "on the network", then lands, or fails offline.
+  task network when sending
+    after(700, settle)
+  action settle
+    send settled = settleSends(offline)
+  action afterSettle
+    if not offline
+      typing = true
+  // Ada answers after typing for a while.
+  task answering when typing
+    after(1800, answer)
+  action answer
+    typing = false
+    send arrived = incoming(time.epochAtZero + performanceNow())
+  task clearing when notice != ""
+    after(1500, clearNotice)
+  action clearNotice
+    notice = ""
+
+  action edit(v: string)
+    draft = v
+  action post
+    if draft.trim() != ""
+      send sent = sendMessage(draft.trim(), reply.id, time.epochAtZero + performanceNow())
+      draft = ""
+      replyId = ""
+  action cancelReply
+    replyId = ""
+  action older
+    if page.hasOlder and current(page)
+      limit = limit + 40
+  action act(id: string, kind: string)
+    if kind == "copy"
+      copyText(bodyOf(page.messages, id))
+      notice = t("copied")
+    if kind == "reply"
+      replyId = id
+      focus("chat-composer")
+    if kind == "delete"
+      send removed = removeMessage(id)
+      if replyId == id
+        replyId = ""
+  action retry(id: string)
+    send retried = retryMessage(id)
+  action openImage(id: string)
+    viewing = id
+    showModal("viewer")
+  action toggleOffline
+    offline = not offline
+
+  view
+    main navigationKey=`${top(nav).id}` interactive-widget="resizes-content" width="100%" height="100%" testId="root"
+      for e in stack(nav) key=e.id
+        column navigationKey=`${e.id}` navigationBar="none" navigationScroll="chat-list" position="absolute" inset=0
+          row align-items="center" gap=10 padding="8px 12px" border-bottom="1px solid -exact-separator"
+            ChatAvatar(src="", initials="AL", size=36)
+            column flex=1 min-width=0
+              text t("title") role="heading" aria-level=1 font="-exact-headline" testId="name"
+              text (notice != "" ? notice : (typing ? t("typing") : t("subtitle"))) role="status" font="-exact-footnote" color="-exact-secondary-label" testId="status"
+            button press=toggleOffline buttonStyle="bordered" aria-pressed=offline testId="offline"
+              image (offline ? "symbol:minus-circle" : "symbol:radio")
+              text (offline ? t("offline") : t("online"))
+          ChatThread(id="chat", messages=page.messages, strings=strings, draft=draft, edit=edit, send=post, canSend=(not pending(sent)), reply=reply, cancelReply=cancelReply, typing=(typing ? t("typing") : ""), hasOlder=page.hasOlder, loadingOlder=(not current(page)), loadOlder=older, act=act, retry=retry, openImage=openImage, showAvatars=true, showAuthors=false)
+      dialog id="viewer" aria-label=altOf(page.messages, viewing) testId="viewer"
+        column gap=12 align-items="center"
+          if viewing != ""
+            image imageOf(page.messages, viewing) max-width="100%" max-height="70vh" object-fit="contain" alt=altOf(page.messages, viewing)
+          button commandfor="viewer" command="close" buttonStyle="bordered" testId="viewer-close"
+            text t("close")

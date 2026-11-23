@@ -1,0 +1,18 @@
+// exact-chat: an author's avatar: their picture by URL, or their initials
+// on a neutral fill. It is decoration (the author's name is said where the
+// message is), so a screen reader skips it.
+
+component ChatAvatar
+  props
+    src: string
+    initials: string
+    size: number
+  view
+    if src != ""
+      image src width=size height=size min-width=size border-radius=(size / 2) object-fit="cover" background-color="-exact-secondary-fill" aria-hidden="true"
+    else
+      // The circle keeps its size at every text size, as the platforms' own
+      // avatars do; the initials are capped to fit it.
+      // exact-accept lower-text-px-width
+      row width=size height=size min-width=size border-radius=(size / 2) background-color="-exact-secondary-fill" align-items="center" justify-content="center" overflow="hidden" aria-hidden="true"
+        text initials font-size=`min(-exact-caption1, ${round(size * 0.4)}px)` font-weight=600 color="-exact-secondary-label" white-space="nowrap"

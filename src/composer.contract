@@ -1,0 +1,41 @@
+// exact-chat: the composer: a multiline field that grows with its text up
+// to a few lines, and a Send button that is enabled once there is something
+// to send. Above it, the message being answered, with a button that cancels
+// the reply. Enter in the field adds a line; Send sends (on a hardware
+// keyboard as on a phone's).
+
+use ChatStrings, ChatReplyDraft from "./shapes.contract"
+
+component ChatReplyBar
+  props
+    reply: ChatReplyDraft
+    strings: ChatStrings
+    cancel: action
+    testId: string
+  view
+    row align-items="center" margin="6px 12px 0" padding=0 background-color="-exact-secondary-background" border-radius=8 overflow="hidden" testId=testId
+      view width=3 align-self="stretch" background-color="AccentColor" aria-hidden="true"
+      column flex=1 min-width=0 padding="6px 8px"
+        text `${strings.replyingTo} ${reply.author}` font="-exact-caption1" font-weight=600 color="AccentColor" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text reply.body font="-exact-footnote" color="-exact-secondary-label" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+      button press=cancel aria-label=strings.cancelReply testId=`${testId}-cancel`
+        image "symbol:close"
+
+component ChatComposer
+  props
+    id: string
+    draft: string
+    edit: action
+    post: action
+    canSend: bool
+    strings: ChatStrings
+    reply: ChatReplyDraft
+    cancelReply: action
+  view
+    column
+      if reply.id != ""
+        ChatReplyBar(reply=reply, strings=strings, cancel=cancelReply, testId=`${id}-reply`)
+      row align-items="flex-end" margin="6px 12px" padding="0 4px 0 12px" border-radius=20 border="1px solid -exact-separator"
+        textarea id="chat-composer" value=draft input=edit rows=1 field-sizing="content" max-height=140 placeholder=strings.placeholder aria-label=strings.placeholder testId=`${id}-composer` flex=1 min-width=0 padding="12px 0" border="none" background-color="transparent"
+        button press=post disabled=(not canSend or draft.trim() == "") buttonStyle="filled" margin="4px 0" retainFocus=true aria-label=strings.send testId=`${id}-send`
+          image "symbol:send"

@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "example",
+      "dependencies": {
+        "exact-chat": "file:vendor/exact-chat-0.1.0.tgz",
+      },
+    },
+  },
+  "packages": {
+    "exact-chat": ["exact-chat@vendor/exact-chat-0.1.0.tgz", {}, "sha512-m9G7Hz3xVNcR4mSFlExwHgunBz7+ZtlCnfelF8JjgKV7YGTAwc37FHVvRvpLmhMpJR4My2Ymoqp9jxPidMZ5YQ=="],
+  }
+}
