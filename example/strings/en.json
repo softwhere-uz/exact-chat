@@ -15,7 +15,7 @@
   "reply": "Reply",
   "delete": "Delete",
   "actions": "Message actions",
-  "replyingTo": "Replying to",
+  "replyingTo": "Replying to %s",
   "cancelReply": "Cancel reply",
   "loadingOlder": "Loading earlier messages",
   "image": "Photo",

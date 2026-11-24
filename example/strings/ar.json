@@ -15,7 +15,7 @@
   "reply": "رد",
   "delete": "حذف",
   "actions": "إجراءات الرسالة",
-  "replyingTo": "رد على",
+  "replyingTo": "رد على %s",
   "cancelReply": "إلغاء الرد",
   "loadingOlder": "جارٍ تحميل الرسائل الأقدم",
   "image": "صورة",

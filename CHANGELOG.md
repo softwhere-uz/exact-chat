@@ -15,7 +15,7 @@ All notable changes to this package are recorded here. The format follows
 - The pieces it is made of, each exported: `ChatBubble` (own and other sides, times, delivery states, Retry,
   pictures, quotes), `ChatQuote`, `ChatDay` (a day pill that is a heading), `ChatAvatar` (a picture or initials),
   `ChatTyping`, `ChatComposer` (a field that grows to about five lines, and Send) and `ChatReplyBar`.
-- `ChatMessage`, `ChatReplyDraft` and `ChatStrings` records, plus `chatStatusLabel`.
+- `ChatMessage`, `ChatReplyDraft` and `ChatStrings` records, plus `chatStatusLabel`, `chatReplyingText`, `chatTimeText` and `chatDayText`.
 - `exact-chat/data` for `app.ts`: `prepareMessages` (sorting, local times and days in the person's time zone,
   the app's own `format` functions, runs by author, initials, reply quotes cut to 140 characters, a delete policy),
   `replyDraft`, `mergeMessages`, `withStatus`, `dayKey` and `initialsOf`, with TypeScript types.
@@ -48,6 +48,7 @@ On Exact `main` at `82be4bdc`:
 - The typing indicator sits under the transcript, not as its last row: any child after a virtualized list's `for`
   stops Exact's web accessibility-tree reader (`TypeError: t.getAttribute is not a function`), Exact's own
   long-lists recipe included.
+- The message menu cannot be reached with the keyboard alone on the web (macOS and Windows use the same menu and were not tried).
 - Linux draws PNG and SVG pictures only.
 - Message text follows the screen's direction: Contract has no per-text `dir="auto"` yet.
 - The web agent's screenshots of a right-to-left app load shifted by about 110 points, Exact's own chat pattern

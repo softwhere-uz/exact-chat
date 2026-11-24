@@ -6,6 +6,10 @@
 
 use ChatStrings, ChatReplyDraft from "./shapes.contract"
 
+// The reply bar's heading: the author's name in the label's `%s`, for a
+// language that puts it elsewhere, else after the label.
+fn chatReplyingText(label: string, author: string): string = label.includes("%s") ? label.split("%s").join(author) : `${label} ${author}`
+
 component ChatReplyBar
   props
     reply: ChatReplyDraft
@@ -16,7 +20,7 @@ component ChatReplyBar
     row align-items="center" margin="6px 12px 0" padding=0 background-color="-exact-secondary-background" border-radius=8 overflow="hidden" testId=testId
       view width=3 align-self="stretch" background-color="AccentColor" aria-hidden="true"
       column flex=1 min-width=0 padding="6px 8px"
-        text `${strings.replyingTo} ${reply.author}` font="-exact-caption1" font-weight=600 color="AccentColor" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
+        text chatReplyingText(strings.replyingTo, reply.author) testId=`${testId}-author` font="-exact-caption1" font-weight=600 color="AccentColor" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
         text reply.body font="-exact-footnote" color="-exact-secondary-label" white-space="nowrap" overflow="hidden" text-overflow="ellipsis"
       button press=cancel aria-label=strings.cancelReply testId=`${testId}-cancel`
         image "symbol:close"

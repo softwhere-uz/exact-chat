@@ -66,6 +66,7 @@ test "reply from the long-press menu quotes the message"
   tap "chat-message-596-bubble" contextmenu
   tap "chat-menu-reply"
   expect tree has "chat-reply"
+  expect text "chat-reply-author" == "Replying to Ada Lovelace"
   type "chat-composer" "Agreed"
   tap "chat-send"
   clock data

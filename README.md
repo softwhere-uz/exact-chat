@@ -14,7 +14,7 @@ The package has:
 
 ## Features
 
-- **Transcript.** A virtualized list that opens at the newest message and follows each new one, so thousands of messages scroll smoothly. Your own new message brings the transcript back to the end.
+- **Transcript.** A virtualized list that opens at the newest message and follows each new one, so thousands of messages scroll smoothly. Your own new message brings the transcript back to the end (when it arrives as `"sending"`).
 - **Load older.** Reaching the top asks your `loadOlder` action for one page. The older messages land above the reader's place, which is kept, and a small "loading earlier messages" status shows meanwhile.
 - **Bubbles.** Your messages sit at the end side in the accent colour; others' at the start side on a neutral fill. Each shows its time under it. Line breaks are kept and long words and links wrap.
 - **Runs and avatars.** Messages by one author within five minutes form a run: the avatar (a picture by URL, or initials) shows beside the last one, and the author's name over the first (for group chats, with `showAuthors`).
@@ -128,11 +128,15 @@ shape Time
   timeZone: string
 
 fn chatStrings(): ChatStrings = ChatStrings(placeholder=t("placeholder"), send=t("send"), sending=t("sending"), sent=t("sent"), delivered=t("delivered"), read=t("read"), failed=t("failed"), retry=t("retry"), copy=t("copy"), reply=t("reply"), delete=t("delete"), actions=t("actions"), replyingTo=t("replyingTo"), cancelReply=t("cancelReply"), loadingOlder=t("loadingOlder"), image=t("image"), transcript=t("transcript"))
+fn textOf(ms: ChatMessage[], id: string): string = ms.filter(m => m.id == id).map(m => m.body).join("")
+fn authorOf(ms: ChatMessage[], id: string): string = ms.filter(m => m.id == id).map(m => (m.mine ? t("you") : m.author)).join("")
 
 component Chat
   resource time = exactTime() as shape Time
   state limit = 40
   state draft = ""
+  state replyId = ""
+  state viewing = ""
   resource page = loadThread(limit, time.utcOffset, time.timeZone, t("you"), t("image")) with time.epochAtZero as shape Page else empty()
   mutation sent as shape Ack refreshes page
   mutation removed as shape Ack refreshes page
@@ -140,24 +144,29 @@ component Chat
   action edit(v: string)
     draft = v
   action post
-    send sent = sendMessage(draft.trim(), "", time.epochAtZero + performanceNow())
+    send sent = sendMessage(draft.trim(), replyId, time.epochAtZero + performanceNow())
     draft = ""
+    replyId = ""
   action older
     if page.hasOlder and current(page)
       limit = limit + 40
   action act(id: string, kind: string)
+    if kind == "copy"
+      copyText(textOf(page.messages, id))
+    if kind == "reply"
+      replyId = id
+      focus("chat-composer")
     if kind == "delete"
       send removed = removeMessage(id)
   action retry(id: string)
     send retried = retryMessage(id)
-  state viewing = ""
   action openImage(id: string)
     viewing = id
   action cancelReply
-    viewing = ""
+    replyId = ""
   view
     main width="100%" height="100%" interactive-widget="resizes-content"
-      ChatThread(id="chat", messages=page.messages, strings=chatStrings(), draft=draft, edit=edit, send=post, canSend=(not pending(sent)), reply=ChatReplyDraft(id="", author="", body=""), cancelReply=cancelReply, typing="", hasOlder=page.hasOlder, loadingOlder=(not current(page)), loadOlder=older, act=act, retry=retry, openImage=openImage, showAvatars=true, showAuthors=false)
+      ChatThread(id="chat", messages=page.messages, strings=chatStrings(), draft=draft, edit=edit, send=post, canSend=(not pending(sent)), reply=ChatReplyDraft(id=replyId, author=authorOf(page.messages, replyId), body=textOf(page.messages, replyId)), cancelReply=cancelReply, typing="", hasOlder=page.hasOlder, loadingOlder=(not current(page)), loadOlder=older, act=act, retry=retry, openImage=openImage, showAvatars=true, showAuthors=false)
 ```
 
 ```ts
@@ -219,7 +228,7 @@ The whole conversation: the transcript, the typing indicator under it, the long-
 | `showAvatars` | `bool` | Show the other authors' avatars beside their runs. |
 | `showAuthors` | `bool` | Show the author's name over the first message of each run (for group chats). |
 
-Element ids inside are fixed (`chat-list`, `chat-menu`, `chat-composer`), because Contract's `scrollIntoView` and `focus` need literal ids. Use one `ChatThread` per screen. Call `focus("chat-composer")` from your own action to focus the field, such as after Reply.
+Element ids inside are fixed (`chat-list`, `chat-menu`, `chat-sheet`, `chat-composer`), because Contract's `scrollIntoView` and `focus` need literal ids. Use one `ChatThread` per screen. Call `focus("chat-composer")` from your own action to focus the field, such as after Reply.
 
 ### `ChatMessage`
 
@@ -261,7 +270,7 @@ One row of the transcript. `prepareMessages` builds these, or you can build them
 | `retry` | The button under a failed message. |
 | `copy`, `reply`, `delete` | The long-press menu's items. Use `""` to hide one. |
 | `actions` | The long-press menu's title. |
-| `replyingTo` | The reply bar's heading, before the author ("Replying to Ada"). |
+| `replyingTo` | The reply bar's heading, before the author ("Replying to Ada"). Write `%s` where the name belongs when it is not last ("In reply to %s:"). |
 | `cancelReply` | The reply bar's close button's accessible name. |
 | `loadingOlder` | The status shown while older messages load. |
 | `image` | The accessible name of a picture with no `imageAlt`. |
@@ -281,7 +290,7 @@ One row of the transcript. `prepareMessages` builds these, or you can build them
 | `ChatComposer` | `id: string`, `draft: string`, `edit: action`, `post: action`, `canSend: bool`, `strings: ChatStrings`, `reply: ChatReplyDraft`, `cancelReply: action` |
 | `ChatReplyBar` | `reply: ChatReplyDraft`, `strings: ChatStrings`, `cancel: action`, `testId: string` |
 
-`chatStatusLabel(status, strings)` returns a delivery state's word. `chatTimeText(message)` and `chatDayText(message)` return the words under a bubble and in a day pill.
+`chatStatusLabel(status, strings)` returns a delivery state's word. `chatReplyingText(label, author)` returns the reply bar's heading. `chatTimeText(message)` and `chatDayText(message)` return the words under a bubble and in a day pill.
 
 ### `exact-chat/data`
 
@@ -313,6 +322,7 @@ Types are in `exact-chat/data`'s `index.d.ts` (`ChatRecord`, `ChatMessage`, `Pre
 - Message text follows the screen's direction: an English message in an Arabic app is laid out right to left (punctuation at its left end). Contract has no per-text automatic direction (`dir="auto"`) yet.
 - The body keeps line breaks but collapses runs of spaces (`white-space: pre-line`). This avoids text spilling at the largest text sizes. Code blocks with indentation are not shown as written.
 - On the web, a reader at the very top gets an older page with their place kept by scrolling to their old first message (the workaround Exact's own chat pattern uses, LLP 1168.000 D2).
+- The message menu opens with a right click or a long press, and a bubble takes no keyboard focus, so on the web a person using the keyboard alone cannot reach Reply, Copy and Delete (macOS and Windows use the same menu and were not tried). A button under each message reaches them on Linux; a custom thread can ask for it with `ChatBubble`'s `moreButton`.
 - No reactions, attachments other than pictures, link previews, voice notes or read receipts per person in 0.1.0.
 
 ## Testing
@@ -328,4 +338,4 @@ bun exact.mjs verify                  # tests, light and dark, two widths, the l
 
 ## License
 
-MIT © softwhere.uz
+MIT © softwhere.uz. No third-party code or data is included; the example's two pictures are plain drawings made for it.
