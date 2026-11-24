@@ -7,7 +7,7 @@
 // message's id back. Older messages land at the top with the reader's place
 // kept.
 
-use ChatMessage, ChatStrings, ChatReplyDraft from "./shapes.contract"
+use ChatMessage, ChatStrings, ChatReplyDraft, ChatPage from "./shapes.contract"
 use ChatBubble from "./bubble.contract"
 use ChatTyping from "./typing.contract"
 use ChatComposer from "./composer.contract"
@@ -35,20 +35,40 @@ component ChatThread
   state aimed = ""
   state anchorKey = ""
   state atTop = false
+  state ready = false
+  state startSeen = false
+  resource host = exactPage() as shape ChatPage
+  // Linux presents no popover: there the menu is a modal dialog that paints
+  // its own surface, and a button beside each message's time opens it too.
+  derive sheetMenu = host.platform == "linux"
   derive firstId = match messages.at(0) { case some(m) => m.id, case none => "" }
   derive lastId = match messages.at(-1) { case some(m) => m.id, case none => "" }
   derive aimedDeletable = messages.filter(m => m.id == aimed and m.deletable).length > 0
 
   // The start of the list asks for older messages once per page: the
   // reader's first row is kept so the page lands above it.
+  // Not while the list opens: a host may lay it out at its start before it
+  // moves to the end, and a reader who did not scroll asked for nothing.
+  task opening when firstId != "" and not ready
+    after(400, opened)
+  action opened
+    ready = true
+    if startSeen
+      request()
   action older
+    startSeen = true
+    if ready
+      request()
+  action request
     if hasOlder and not loadingOlder and anchorKey == "" and firstId != ""
       anchorKey = firstId
       loadOlder()
   action moved(x: number, y: number, e: ScrollEvent)
     if (y <= 1) != atTop
       atTop = y <= 1
-    if y < e.clientHeight and hasOlder and not loadingOlder and anchorKey == "" and firstId != ""
+    if (y < e.clientHeight) != startSeen
+      startSeen = y < e.clientHeight
+    if y < e.clientHeight and ready and hasOlder and not loadingOlder and anchorKey == "" and firstId != ""
       anchorKey = firstId
       loadOlder()
   task landing when anchorKey != "" key=firstId
@@ -71,7 +91,12 @@ component ChatThread
 
   action aim(mid: string)
     aimed = mid
+    if sheetMenu
+      showModal("chat-sheet")
   action pick(kind: string)
+    act(aimed, kind)
+  action pickInSheet(kind: string)
+    close("chat-sheet")
     act(aimed, kind)
   action retryOne(mid: string)
     retry(mid)
@@ -89,7 +114,7 @@ component ChatThread
     column flex=1 min-height=0 position="relative" testId=id
       list id="chat-list" appearance="none" virtualized=true scroll-start="end" scrollFollowEnd=true reachstart=older scroll=moved estimated-item-height=56 flex=1 min-height=0 aria-label=strings.transcript testId=`${id}-list`
         for m in messages key=m.id
-          ChatBubble(message=m, strings=strings, showAvatar=showAvatars, showAuthor=showAuthors, menu="chat-menu", aim=aim(m.id), retry=retryOne(m.id), jump=jump(m.replyId), openImage=openOne(m.id), testId=`${id}-message-${m.id}`)
+          ChatBubble(message=m, strings=strings, showAvatar=showAvatars, showAuthor=showAuthors, menu=(sheetMenu ? "" : "chat-menu"), moreButton=sheetMenu, aim=aim(m.id), retry=retryOne(m.id), jump=jump(m.replyId), openImage=openOne(m.id), testId=`${id}-message-${m.id}`)
       // Under the list rather than its last row: a child after a virtualized
       // list's `for` stops Exact's web accessibility-tree reader
       // (`TypeError: t.getAttribute is not a function`).
@@ -100,18 +125,35 @@ component ChatThread
           row gap=8 align-items="center" padding="4px 12px" border-radius=12 background-color="-exact-secondary-background" role="status" aria-label=strings.loadingOlder testId=`${id}-loading`
             progress aria-hidden="true"
             text strings.loadingOlder font="-exact-caption1" color="-exact-secondary-label"
-      column id="chat-menu" popover="auto" role="menu" aria-label=strings.actions
-        if strings.reply != ""
-          button press=pick("reply") popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-reply`
-            image "symbol:reply"
-            text strings.reply
-        if strings.copy != ""
-          button press=pick("copy") popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-copy`
-            image "symbol:copy"
-            text strings.copy
-        if strings.delete != "" and aimedDeletable
-          hr
-          button press=pick("delete") destructive=true popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-delete`
-            image "symbol:delete"
-            text strings.delete
+      if not sheetMenu
+        column id="chat-menu" popover="auto" role="menu" aria-label=strings.actions
+          if strings.reply != ""
+            button press=pick("reply") popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-reply`
+              image "symbol:reply"
+              text strings.reply
+          if strings.copy != ""
+            button press=pick("copy") popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-copy`
+              image "symbol:copy"
+              text strings.copy
+          if strings.delete != "" and aimedDeletable
+            hr
+            button press=pick("delete") destructive=true popovertarget="chat-menu" popovertargetaction="hide" testId=`${id}-menu-delete`
+              image "symbol:delete"
+              text strings.delete
+      else
+        dialog id="chat-sheet" aria-label=strings.actions closedby="any" width="min(20rem, calc(100% - 32px))" box-sizing="border-box" padding=8 background-color="-exact-background" border="1px solid -exact-separator" border-radius=16 overflow="hidden" testId=`${id}-sheet`
+          column role="group" aria-label=strings.actions
+            if strings.reply != ""
+              button press=pickInSheet("reply") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 padding="12px" border-radius=10 testId=`${id}-menu-reply`
+                image "symbol:reply" aria-hidden="true"
+                text strings.reply
+            if strings.copy != ""
+              button press=pickInSheet("copy") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 padding="12px" border-radius=10 testId=`${id}-menu-copy`
+                image "symbol:copy" aria-hidden="true"
+                text strings.copy
+            if strings.delete != "" and aimedDeletable
+              hr
+              button press=pickInSheet("delete") appearance="none" display="flex" flex-direction="row" align-items="center" gap=12 padding="12px" border-radius=10 color="-exact-system-red" testId=`${id}-menu-delete`
+                image "symbol:delete" aria-hidden="true"
+                text strings.delete color="-exact-system-red"
       ChatComposer(id=id, draft=draft, edit=edit, post=post, canSend=canSend, strings=strings, reply=reply, cancelReply=cancelReply)

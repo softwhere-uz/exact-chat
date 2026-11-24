@@ -35,7 +35,7 @@ component ChatComposer
     column
       if reply.id != ""
         ChatReplyBar(reply=reply, strings=strings, cancel=cancelReply, testId=`${id}-reply`)
-      row align-items="flex-end" margin="6px 12px" padding="0 4px 0 12px" border-radius=20 border="1px solid -exact-separator"
-        textarea id="chat-composer" value=draft input=edit rows=1 field-sizing="content" max-height=140 placeholder=strings.placeholder aria-label=strings.placeholder testId=`${id}-composer` flex=1 min-width=0 padding="12px 0" border="none" background-color="transparent"
+      row align-items="flex-end" margin="6px 12px" padding="0 4px" border-radius=20 border="1px solid -exact-separator"
+        textarea id="chat-composer" value=draft input=edit rows=1 field-sizing="content" max-height=140 placeholder=strings.placeholder aria-label=strings.placeholder testId=`${id}-composer` flex=1 min-width=0 padding="12px 8px" border="none" background-color="transparent"
         button press=post disabled=(not canSend or draft.trim() == "") buttonStyle="filled" margin="4px 0" retainFocus=true aria-label=strings.send testId=`${id}-send`
           image "symbol:send"

@@ -1,0 +1,42 @@
+// The long-press menu on Linux, which presents no popover: a button beside
+// each message's time opens the same actions in a dialog.
+// usage (from example/): bun exact.mjs test linux tools/linux.test.contract
+epoch "2026-11-23T12:00:00Z"
+time-zone "UTC"
+locale "en-GB"
+
+test "reply from the menu button"
+  clock data
+  clock settle
+  tap "chat-message-596-more"
+  clock settle
+  tap "chat-menu-reply"
+  clock settle
+  expect tree has "chat-reply"
+
+test "copy, and delete on the person's own message only"
+  clock data
+  clock settle
+  tap "chat-message-596-more"
+  clock settle
+  expect tree missing "chat-menu-delete"
+  tap "chat-menu-copy"
+  expect text "status" == "Copied"
+  clock +1500
+  tap "chat-message-597-more"
+  clock settle
+  tap "chat-menu-delete"
+  clock data
+  expect tree missing "chat-message-597"
+
+test "scrolling back loads older messages"
+  clock data
+  clock settle
+  clock +400
+  expect state limit == 40
+  tap "chat-list" wheel 0 -3000
+  clock data
+  tap "chat-list" wheel 0 -3000
+  clock data
+  clock settle
+  expect state limit >= 80

@@ -16,6 +16,11 @@ fn chatStatusTint(status: string): string = status == "failed" ? "-exact-system-
 // A picture's CSS aspect-ratio, its width over its height (0: 4/3).
 fn chatImageRatio(ratio: number): string = ratio > 0 ? `${ratio}` : "1.3333"
 
+// The words under a bubble and in a day pill: the app's own, else Contract's,
+// in the language of the app's strings.
+fn chatTimeText(m: ChatMessage): string = m.time != "" ? m.time : formatTime(m.wall, 0, "short")
+fn chatDayText(m: ChatMessage): string = m.day != "" ? m.day : formatDay(m.wall, m.wallNow, 0, "section")
+
 // The quoted message above a reply's body. Pressing it scrolls to the
 // original when it is loaded (`jump`). It wraps, so it grows with the text
 // size; `prepareMessages` shortens a long quote to its first 140 characters.
@@ -30,8 +35,8 @@ component ChatQuote
     button press=jump appearance="none" display="flex" flex-direction="row" align-items="stretch" padding=0 margin-bottom=4 border-radius=10 overflow="hidden" background-color=(mine ? "-exact-tertiary-fill" : "-exact-secondary-fill") aria-label=`${author}: ${body}` testId=testId
       view width=3 background-color=(mine ? "AccentColorText" : "AccentColor") aria-hidden="true"
       column flex=1 min-width=0 align-items="flex-start" padding="4px 8px"
-        text author font="-exact-caption1" font-weight=600 color=(mine ? "AccentColorText" : "-exact-label") overflow-wrap="anywhere"
-        text body font="-exact-footnote" color=(mine ? "AccentColorText" : "-exact-label") overflow-wrap="anywhere"
+        text author font="-exact-caption1" font-weight=600 text-align="start" color=(mine ? "AccentColorText" : "-exact-label") overflow-wrap="anywhere"
+        text body font="-exact-footnote" text-align="start" color=(mine ? "AccentColorText" : "-exact-label") overflow-wrap="anywhere"
 
 component ChatBubble
   props
@@ -40,6 +45,7 @@ component ChatBubble
     showAvatar: bool
     showAuthor: bool
     menu: string
+    moreButton: bool
     aim: action
     retry: action
     jump: action
@@ -49,8 +55,8 @@ component ChatBubble
   derive statusText = chatStatusLabel(m.status, strings)
   view
     column padding=(m.last ? "1px 12px 8px" : "1px 12px") testId=testId
-      if m.day != ""
-        ChatDay(label=m.day, testId=`${testId}-day`)
+      if m.newDay
+        ChatDay(label=chatDayText(m), testId=`${testId}-day`)
       row justify-content=(m.mine ? "flex-end" : "flex-start") align-items="flex-end" gap=8
         if showAvatar and not m.mine
           if m.last
@@ -69,9 +75,12 @@ component ChatBubble
             if m.body != ""
               text m.body white-space="pre-line" overflow-wrap="anywhere" text-align="start" color=(m.mine ? "AccentColorText" : "-exact-label") testId=`${testId}-body`
           row gap=4 align-items="center" flex-wrap="wrap" padding="0 6px"
-            text m.time font="-exact-caption2" color="-exact-secondary-label" font-variant-numeric="tabular-nums" white-space="nowrap" testId=`${testId}-time`
+            text chatTimeText(m) font="-exact-caption2" color="-exact-secondary-label" font-variant-numeric="tabular-nums" white-space="nowrap" testId=`${testId}-time`
             if m.mine and statusText != ""
               image chatStatusSymbol(m.status) font="-exact-caption2" color=chatStatusTint(m.status) role="img" aria-label=statusText testId=`${testId}-status-${m.status}`
+            if moreButton
+              button press=aim appearance="none" padding="2px 6px" aria-label=strings.actions aria-haspopup="dialog" testId=`${testId}-more`
+                image "symbol:more" font="-exact-footnote" color="-exact-secondary-label" aria-hidden="true"
           if m.mine and m.status == "failed"
             button press=retry buttonStyle="bordered" testId=`${testId}-retry`
               text strings.retry

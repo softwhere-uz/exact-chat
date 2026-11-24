@@ -7,8 +7,12 @@
 // - `mine`: the person's own message (the end side, the accent fill).
 // - `author`, `avatar`, `initials`: who wrote it; `avatar` is an image URL
 //   or "" for the initials.
-// - `time`: the time shown under the body ("14:05"); `day`: the day
-//   separator's text above it ("Today"), or "" for none.
+// - `wall`: its local wall time, in ms as if it were UTC, and `wallNow`,
+//   the same for now: the time under the body and the day separator are
+//   written from them with Contract's `formatTime` and `formatDay`, in the
+//   language of the app's strings on every host.
+// - `time`, `day`: the app's own words for them ("14:05", "Today"), or "".
+// - `newDay`: a day separator opens above it.
 // - `status`: an own message's delivery: "sending", "sent", "delivered",
 //   "read" or "failed" (a failed one offers Retry); "" for none.
 // - `image`, `imageAlt`, `imageRatio`: a picture by URL, its description
@@ -25,7 +29,10 @@ shape ChatMessage
   author: string
   avatar: string
   initials: string
+  wall: number
+  wallNow: number
   time: string
+  newDay: bool
   day: string
   status: string
   image: string
@@ -69,3 +76,7 @@ shape ChatStrings
 // What the thread reads of the screen: reduced motion.
 shape ChatViewport
   prefersReducedMotion: bool
+
+// The host the thread runs on: it decides how the long-press menu shows.
+shape ChatPage
+  platform: string

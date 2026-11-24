@@ -1,6 +1,5 @@
 // exact-chat: the pill that opens a day in the transcript ("Today",
-// "Monday 3 March"). The words are the app's (`prepareMessages` writes them
-// in the person's language), and a screen reader reads them as a heading,
+// "Monday 3 March"). The words are the caller's, and a screen reader reads them as a heading,
 // so a reader can move day by day.
 
 component ChatDay

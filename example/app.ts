@@ -22,8 +22,8 @@ const LINES = [
   'Long message coming up: the store holds the numbers, the mill operates on them, and the cards say which operation comes next, so one machine can follow any rule we can write down.',
 ];
 const PHOTOS = [
-  { image: 'assets/sunset.jpg', imageWidth: 800, imageHeight: 600, imageAlt: 'An orange sunset over dark hills' },
-  { image: 'assets/mountain.jpg', imageWidth: 600, imageHeight: 800, imageAlt: 'A green mountain with a snowy peak' },
+  { image: 'assets/sunset.png', imageWidth: 800, imageHeight: 600, imageAlt: 'An orange sunset over dark hills' },
+  { image: 'assets/mountain.png', imageWidth: 600, imageHeight: 800, imageAlt: 'A green mountain with a snowy peak' },
 ];
 
 let records: ChatRecord[] = [];
@@ -48,7 +48,7 @@ function seed(now: number) {
 }
 
 const sources: Sources = {
-  loadThread: ([limit, utcOffset, timeZone, locale, today, yesterday, you, image, now]): Result<'loadThread'> => {
+  loadThread: ([limit, utcOffset, timeZone, you, image, now]): Result<'loadThread'> => {
     seed(now);
     const window = records.slice(Math.max(0, records.length - limit));
     const preview = (id: string) => records.find((r) => r.id === id);
@@ -58,7 +58,7 @@ const sources: Sources = {
       return q ? { ...r, replyPreview: { author: q.authorId === ME ? you : q.authorName ?? '', body: q.body || image } } : r;
     });
     return {
-      messages: prepareMessages(withPreviews, { me: ME, now, utcOffset, timeZone, locale, labels: { today, yesterday, you, image } }),
+      messages: prepareMessages(withPreviews, { me: ME, now, utcOffset, timeZone, labels: { you, image } }),
       hasOlder: window.length < records.length,
     };
   },

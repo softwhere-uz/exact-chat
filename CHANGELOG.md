@@ -4,7 +4,7 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-11-23
+## [0.1.0] - 2026-11-25 (not on npm yet)
 
 ### Added
 
@@ -16,28 +16,39 @@ All notable changes to this package are recorded here. The format follows
   pictures, quotes), `ChatQuote`, `ChatDay` (a day pill that is a heading), `ChatAvatar` (a picture or initials),
   `ChatTyping`, `ChatComposer` (a field that grows to about five lines, and Send) and `ChatReplyBar`.
 - `ChatMessage`, `ChatReplyDraft` and `ChatStrings` records, plus `chatStatusLabel`.
-- `exact-chat/data` for `app.ts`: `prepareMessages` (sorting, day pills in the person's language and time zone,
-  times in the device's hour cycle, runs by author, initials, reply quotes cut to 140 characters, a delete policy),
-  `replyDraft`, `mergeMessages`, `withStatus`, `dayLabel`, `dayKey` and `initialsOf`, with TypeScript types.
+- `exact-chat/data` for `app.ts`: `prepareMessages` (sorting, local times and days in the person's time zone,
+  the app's own `format` functions, runs by author, initials, reply quotes cut to 140 characters, a delete policy),
+  `replyDraft`, `mergeMessages`, `withStatus`, `dayKey` and `initialsOf`, with TypeScript types.
+- Times and day pills are written by Contract's `formatTime` and `formatDay`, in the language of the app's strings
+  tables on every host, or by the app's own functions. Data code formats no words: its `Intl` has English alone on
+  Android, and no `formatToParts` on Apple's engine.
+- A page of older messages is asked for only after the thread has opened (Android asked once while opening).
+- On Linux, which presents no popover, a button under each message opens the actions in a dialog.
 - Accessibility: day pills are headings, delivery states are named images, the typing indicator is a live status,
   quotes and pictures are named buttons, and avatars are hidden from screen readers. Text grows to the largest size
   without clipping, and the typing dots hold still under reduced motion.
 - Light and dark through platform colour roles. The layout uses start and end sides, so it mirrors right to left.
-- An example app with an offline switch, a typing friend, a photo viewer, English and Arabic strings, and 10 contract
-  tests. The data helpers have 25 `bun test` tests.
+- An example app with an offline switch, a typing friend, a photo viewer, English and Arabic strings, and 12 contract
+  tests. The data helpers have 27 `bun test` tests.
 
 ### Verified
 
-- Web: `bun exact.mjs verify` is clean on Exact `main` at `82be4bdc` and `9d233ca0` (10 tests, light and dark, 390
-  and 1280 wide, the accessibility tree, the largest text size). On `9d233ca0` the trailing `contract verify` also
-  passes; on `82be4bdc` it exits 101 from an SDK compile error in `contract-difftest`.
-- iOS, macOS and Windows: not run (no Apple cross SDK on the build machine; no Mac or Windows machine).
+On Exact `main` at `82be4bdc`:
+
+- Data helpers: 27 of 27 unit tests, one of them on an engine with no `formatToParts` and English alone.
+- Web: `bun exact.mjs verify` is clean (12 tests, light and dark, 390 and 1280 wide, the accessibility tree, the
+  largest text size). The trailing `contract verify` exits 101 from an SDK compile error in `contract-difftest`.
+- Android: API 35 emulator (x86_64), 10 of 10 tests, 2 skipped (they need a 3000-point screen).
+- Linux: headless, 8 of 12 tests plus the 3 in `example/tools/linux.test.contract`. The four that fail need a right
+  click or a fling, which the Linux agent cannot drive.
+- iOS: compiled for the simulator on Linux, not run. macOS and Windows: not run.
 
 ### Known issues
 
 - The typing indicator sits under the transcript, not as its last row: any child after a virtualized list's `for`
   stops Exact's web accessibility-tree reader (`TypeError: t.getAttribute is not a function`), Exact's own
   long-lists recipe included.
+- Linux draws PNG and SVG pictures only.
 - Message text follows the screen's direction: Contract has no per-text `dir="auto"` yet.
 - The web agent's screenshots of a right-to-left app load shifted by about 110 points, Exact's own chat pattern
   included. In a browser with `dir="rtl"` the kit is laid out correctly.

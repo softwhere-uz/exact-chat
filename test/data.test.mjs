@@ -1,11 +1,11 @@
 import { describe, expect, test } from 'bun:test';
-import { dayKey, dayLabel, initialsOf, mergeMessages, prepareMessages, replyDraft, withStatus } from '../data/index.js';
+import { dayKey, initialsOf, mergeMessages, prepareMessages, replyDraft, withStatus } from '../data/index.js';
 
 const MIN = 60000, DAY = 86400000;
 // 2026-11-23 12:00 UTC, a Monday.
 const NOW = Date.UTC(2026, 10, 23, 12, 0);
 const labels = { today: 'Today', yesterday: 'Yesterday', you: 'You', image: 'Photo' };
-const base = { me: 'me', now: NOW, locale: 'en-GB', labels, hour12: false };
+const base = { me: 'me', now: NOW, labels };
 const rec = (id, at, authorId, extra = {}) => ({ id, at, authorId, authorName: authorId === 'me' ? 'Me Myself' : 'Ada Lovelace', body: `m${id}`, ...extra });
 
 describe('dayKey', () => {
@@ -42,22 +42,59 @@ describe('initialsOf', () => {
   });
 });
 
-describe('dayLabel', () => {
-  test('uses the app labels for today and yesterday, then weekday, date, date with year', () => {
-    expect(dayLabel(NOW - 60 * MIN, { now: NOW, labels })).toBe('Today');
-    expect(dayLabel(NOW - DAY, { now: NOW, labels })).toBe('Yesterday');
-    expect(dayLabel(NOW - 3 * DAY, { now: NOW, locale: 'en-GB', labels })).toBe('Friday');
-    expect(dayLabel(NOW - 20 * DAY, { now: NOW, locale: 'en-GB', labels })).toBe('Tuesday 3 November');
-    expect(dayLabel(Date.UTC(2025, 0, 5), { now: NOW, locale: 'en-GB', labels })).toBe('5 January 2025');
+describe('engines without formatToParts, or with English alone', () => {
+  test('every helper works with no formatToParts and only an en-US formatter', () => {
+    const RealFormat = Intl.DateTimeFormat;
+    const asked = new Set();
+    Intl.DateTimeFormat = function (locale, options) {
+      asked.add(locale);
+      const real = new RealFormat(locale, options);
+      return { format: (d) => real.format(d) };
+    };
+    try {
+      expect(dayKey(Date.UTC(2026, 6, 1, 23, 30), 0, 'Asia/Tashkent')).toBe('2026-07-02');
+      const [m] = prepareMessages([rec('1', NOW, 'ada')], { ...base, timeZone: 'Asia/Tashkent', locale: 'uz' });
+      expect(m.wall).toBe(NOW + 5 * 60 * MIN);
+    } finally {
+      Intl.DateTimeFormat = RealFormat;
+    }
+    expect([...asked]).toEqual(['en-US']);
   });
-  test('without labels, today is its weekday', () => {
-    expect(dayLabel(NOW, { now: NOW, locale: 'en-GB' })).toBe('Monday');
+  test('midnight written as 24 is the day it starts', () => {
+    const RealFormat = Intl.DateTimeFormat;
+    Intl.DateTimeFormat = function () { return { format: () => '07/02/2026, 24:05:00' }; };
+    try {
+      expect(prepareMessages([rec('1', NOW, 'ada')], { ...base, timeZone: 'Asia/Tashkent' })[0].wall).toBe(Date.UTC(2026, 6, 2, 0, 5));
+    } finally {
+      Intl.DateTimeFormat = RealFormat;
+    }
   });
-  test('writes in the locale', () => {
-    expect(dayLabel(NOW - 3 * DAY, { now: NOW, locale: 'uz' })).toMatch(/juma/i);
+});
+
+describe('the app\'s own formatting', () => {
+  test('format.time and format.day write the words from local fields', () => {
+    const seen = [];
+    const out = prepareMessages([rec('1', Date.UTC(2025, 0, 5, 23, 30), 'ada'), rec('2', NOW, 'ada')], {
+      ...base, utcOffset: 60,
+      format: {
+        time: (f) => `${String(f.hour).padStart(2, '0')}.${String(f.minute).padStart(2, '0')}`,
+        day: (f) => { seen.push(f); return f.daysAgo === 0 ? 'Bugun' : `${f.day}/${f.month}/${f.year}`; },
+      },
+    });
+    expect(out.map((m) => m.time)).toEqual(['00.30', '13.00']);
+    expect(out.map((m) => m.day)).toEqual(['6/1/2025', 'Bugun']);
+    expect(seen[0]).toEqual({ at: Date.UTC(2025, 0, 5, 23, 30), year: 2025, month: 1, day: 6, weekday: 1, hour: 0, minute: 30, daysAgo: 686, sameYear: false });
   });
-  test('needs now', () => {
-    expect(() => dayLabel(NOW, {})).toThrow(TypeError);
+  test('an empty answer falls back to the labels, and those to Contract', () => {
+    const recs = [rec('0', NOW - 9 * DAY, 'ada'), rec('1', NOW - DAY, 'ada'), rec('2', NOW, 'ada')];
+    expect(prepareMessages(recs, { ...base, format: { day: () => '' } }).map((m) => m.day)).toEqual(['', 'Yesterday', 'Today']);
+    expect(prepareMessages(recs, { ...base, labels: {} }).map((m) => [m.day, m.time, m.newDay])).toEqual([['', '', true], ['', '', true], ['', '', true]]);
+  });
+  test('refuses a formatter that is not a function', () => {
+    expect(() => prepareMessages([], { ...base, format: { time: 'HH:mm' } })).toThrow(/format\.time/);
+  });
+  test('a record\'s own initials win', () => {
+    expect(prepareMessages([rec('1', NOW, 'ada', { initials: 'Æ' })], base)[0].initials).toBe('Æ');
   });
 });
 
@@ -73,7 +110,8 @@ describe('prepareMessages', () => {
     expect(out.map((m) => m.day)).toEqual(['Yesterday', 'Today', '', '']);
     expect(out.map((m) => [m.first, m.last])).toEqual([[true, true], [true, false], [false, true], [true, true]]);
     expect(out.map((m) => m.mine)).toEqual([false, false, false, true]);
-    expect(out[1].time).toBe('11:57');
+    expect(out[1].wall).toBe(NOW - 3 * MIN);
+    expect(out[1].wallNow).toBe(NOW);
     expect(out[0].initials).toBe('AL');
     expect(out[3].status).toBe('read');
   });
@@ -89,14 +127,13 @@ describe('prepareMessages', () => {
     const at = Date.UTC(2026, 10, 22, 23, 30);
     const [m] = prepareMessages([rec('1', at, 'ada')], { ...base, utcOffset: 120 });
     expect(m.day).toBe('Today');
-    expect(m.time).toMatch(/^0?1:30$/);
+    expect(m.wall).toBe(Date.UTC(2026, 10, 23, 1, 30));
   });
 
   test('an IANA zone sets the times of a summer and a winter message apart', () => {
     const summer = Date.UTC(2026, 6, 1, 11, 0), winter = Date.UTC(2026, 0, 15, 11, 0);
     const out = prepareMessages([rec('1', winter, 'ada'), rec('2', summer, 'ada')], { ...base, timeZone: 'Europe/London' });
-    expect(out.map((m) => m.time)).toEqual(['11:00', '12:00']);
-    expect(out[0].day).toBe('Thursday 15 January');
+    expect(out.map((m) => new Date(m.wall).toISOString().slice(11, 16))).toEqual(['11:00', '12:00']);
   });
 
   test('drops status on others\' messages', () => {
@@ -137,7 +174,7 @@ describe('prepareMessages', () => {
 
   test('fills every ChatMessage field with the right type', () => {
     const [m] = prepareMessages([{ id: 'x', at: NOW, authorId: 'ada' }], base);
-    const types = { id: 'string', body: 'string', mine: 'boolean', author: 'string', avatar: 'string', initials: 'string', time: 'string', day: 'string', status: 'string', image: 'string', imageAlt: 'string', imageRatio: 'number', replyId: 'string', replyAuthor: 'string', replyBody: 'string', deletable: 'boolean', first: 'boolean', last: 'boolean' };
+    const types = { id: 'string', body: 'string', mine: 'boolean', author: 'string', avatar: 'string', initials: 'string', wall: 'number', wallNow: 'number', time: 'string', newDay: 'boolean', day: 'string', status: 'string', image: 'string', imageAlt: 'string', imageRatio: 'number', replyId: 'string', replyAuthor: 'string', replyBody: 'string', deletable: 'boolean', first: 'boolean', last: 'boolean' };
     expect(Object.keys(m).sort()).toEqual(Object.keys(types).sort());
     for (const [k, t] of Object.entries(types)) expect(typeof m[k]).toBe(t);
   });

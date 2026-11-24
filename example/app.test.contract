@@ -8,18 +8,20 @@ locale "en-GB"
 
 test "opens at the newest message under today's pill"
   clock data
+  clock settle
   expect tree has "chat-message-600"
   expect tree has "chat-message-600-image"
-  expect text "chat-message-600-time" == "11:38"
-  expect state page.messages.10 .day == "Today"
+  expect text "chat-message-600-time" == "11:38 AM"
+  expect state page.messages.10 .newDay == true
   expect state page.messages.10 .id == "571"
-  expect state page.messages.11 .day == ""
+  expect state page.messages.11 .newDay == false
   expect text "chat-message-597-body" == "That bracket is in the wrong place."
   expect tree has "chat-message-597-status-read"
   expect state page.hasOlder == true
 
 test "a send shows sending, then sent, then Ada types and answers"
   clock data
+  clock settle
   type "chat-composer" "Yes, at noon"
   expect enabled "chat-send"
   tap "chat-send"
@@ -40,6 +42,7 @@ test "a send shows sending, then sent, then Ada types and answers"
 
 test "an offline send fails and Retry sends it again"
   clock data
+  clock settle
   tap "offline"
   type "chat-composer" "Hello?"
   tap "chat-send"
@@ -59,6 +62,7 @@ test "an offline send fails and Retry sends it again"
 
 test "reply from the long-press menu quotes the message"
   clock data
+  clock settle
   tap "chat-message-596-bubble" contextmenu
   tap "chat-menu-reply"
   expect tree has "chat-reply"
@@ -70,6 +74,7 @@ test "reply from the long-press menu quotes the message"
 
 test "cancel drops the reply"
   clock data
+  clock settle
   tap "chat-message-596-bubble" contextmenu
   tap "chat-menu-reply"
   tap "chat-reply-cancel"
@@ -77,6 +82,7 @@ test "cancel drops the reply"
 
 test "copy tells the person, and delete is offered on their own messages only"
   clock data
+  clock settle
   tap "chat-message-596-bubble" contextmenu
   expect tree missing "chat-menu-delete"
   tap "chat-menu-copy"
@@ -90,6 +96,7 @@ test "copy tells the person, and delete is offered on their own messages only"
 
 test "a quoted reply scrolls to its original"
   clock data
+  clock settle
   expect text "chat-message-595-quote" == "YouI think the loop needs one more variable."
   tap "chat-message-595-quote"
   clock settle
@@ -97,6 +104,7 @@ test "a quoted reply scrolls to its original"
 
 test "a photo opens in the viewer"
   clock data
+  clock settle
   expect tree has "chat-message-600-image"
   tap "chat-message-600-image"
   expect tree has "viewer"
@@ -105,6 +113,9 @@ test "a photo opens in the viewer"
 
 test "scrolling back loads older messages"
   clock data
+  clock settle
+  clock +400
+  expect state limit == 40
   expect tree missing "chat-message-540"
   tap "chat-list" drag 0 3000
   clock data
@@ -118,7 +129,21 @@ test "scrolling back loads older messages"
 test "right to left in Arabic"
   locale "ar"
   clock data
+  clock settle
   expect text "name" == "آدا لوفليس"
-  expect state page.messages.10 .day == "اليوم"
-  expect text "chat-message-600-time" == "11:38 ص"
+  expect text "chat-message-600-time" == "11:38 ص"
   expect tree has "chat-send"
+
+// The pill's words are Contract's, in the language of the strings table.
+test "a day pill in English"
+  size 390x3000
+  clock data
+  clock settle
+  expect text "chat-message-571-day" == "Today"
+
+test "a day pill in Arabic"
+  size 390x3000
+  locale "ar"
+  clock data
+  clock settle
+  expect text "chat-message-571-day" == "اليوم"

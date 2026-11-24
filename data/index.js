@@ -1,9 +1,14 @@
 // exact-chat/data: the data side of exact-chat, for an app's data module
 // (app.ts). Pure functions with no imports and no clock, so Exact's data
 // runtime takes them on every platform. They turn the app's own message
-// records into the `ChatMessage` rows the Contract components draw: day
-// separators and times in the person's language, runs by one author,
-// initials, reply previews and which messages may be deleted.
+// records into the `ChatMessage` rows the Contract components draw: local
+// wall times, where days begin, runs by one author, initials, reply previews
+// and which messages may be deleted.
+//
+// Words are not written here: data code's `Intl` has English alone on
+// Android and no `formatToParts` on Apple, so the components write times and
+// days with Contract's `formatTime` and `formatDay`, which know every
+// language on every host. An app's own formatters (`format`) win.
 
 const DAY = 86400000;
 const MINUTE = 60000;
@@ -36,24 +41,26 @@ function checkOffset(utcOffset) {
  */
 export function dayKey(at, utcOffset = 0, timeZone) {
   if (!isFiniteNumber(at)) throw new TypeError('dayKey: at must be a finite number of milliseconds');
-  return new Date(makeZone(utcOffset, timeZone).day(at) * DAY).toISOString().slice(0, 10);
+  return new Date(dayOf(wallClock(utcOffset, timeZone)(at)) * DAY).toISOString().slice(0, 10);
 }
 
-// Where days begin: a fixed offset (minutes east of UTC), or an IANA zone,
-// which also gets a past instant's daylight saving time right. `day(at)`
-// is a whole-day index; `date(at)` and `tz` feed Intl formatters.
-function makeZone(utcOffset, timeZone) {
+const dayOf = (wall) => Math.floor(wall / DAY);
+
+// A zone as a function from an instant to its local wall time, in ms as if
+// it were UTC: a fixed offset (minutes east of UTC), or an IANA zone, which
+// also gets a past instant's daylight saving time right. One en-US formatter
+// serves every call, and its numbers are read in order: Apple's engine has no
+// `formatToParts`, and Android's has English alone.
+function wallClock(utcOffset, timeZone) {
   checkOffset(utcOffset);
-  if (timeZone === undefined || timeZone === '') {
-    return { tz: 'UTC', date: (at) => new Date(at + utcOffset * MINUTE), day: (at) => Math.floor((at + utcOffset * MINUTE) / DAY) };
-  }
+  if (timeZone === undefined || timeZone === '') return (at) => at + utcOffset * MINUTE;
   if (typeof timeZone !== 'string') throw new TypeError('exact-chat: timeZone must be an IANA zone name');
-  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  const day = (at) => {
-    const parts = Object.fromEntries(ymd.formatToParts(new Date(at)).map((p) => [p.type, p.value]));
-    return Math.floor(Date.UTC(Number(parts.year), Number(parts.month) - 1, Number(parts.day)) / DAY);
+  const f = new Intl.DateTimeFormat('en-US', { timeZone, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return (at) => {
+    const [month, day, year, hour, minute, second] = f.format(new Date(at)).match(/\d+/gu).map(Number);
+    // Some engines write midnight as 24.
+    return Date.UTC(year, month - 1, day, hour % 24, minute, second);
   };
-  return { tz: timeZone, date: (at) => new Date(at), day };
 }
 
 /**
@@ -69,45 +76,42 @@ export function initialsOf(name, locale) {
   if (words.length === 0) return '';
   const firstChar = (w) => Array.from(w)[0] ?? '';
   const picked = words.length === 1 ? [firstChar(words[0])] : [firstChar(words[0]), firstChar(words[words.length - 1])];
-  return picked.join('').toLocaleUpperCase(locale);
+  return picked.join('').toLocaleUpperCase(locale || undefined);
 }
 
-function formatters(locale, hour12, timeZone) {
-  const time = { hour: 'numeric', minute: '2-digit', timeZone };
-  if (typeof hour12 === 'boolean') time.hour12 = hour12;
+// What an app's own formatter is given: the instant, its local calendar
+// fields (`month` 1 to 12, `weekday` 0 Sunday to 6) and how many local days
+// before now it is (0 today, 1 yesterday, negative in the future).
+function fieldsOf(at, wall, wallNow) {
+  const d = new Date(wall);
   return {
-    time: new Intl.DateTimeFormat(locale, time),
-    weekday: new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone }),
-    date: new Intl.DateTimeFormat(locale, { weekday: 'long', day: 'numeric', month: 'long', timeZone }),
-    dateYear: new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric', timeZone }),
-    year: new Intl.DateTimeFormat('en', { year: 'numeric', timeZone }),
+    at,
+    year: d.getUTCFullYear(),
+    month: d.getUTCMonth() + 1,
+    day: d.getUTCDate(),
+    weekday: d.getUTCDay(),
+    hour: d.getUTCHours(),
+    minute: d.getUTCMinutes(),
+    daysAgo: dayOf(wallNow) - dayOf(wall),
+    sameYear: d.getUTCFullYear() === new Date(wallNow).getUTCFullYear(),
   };
 }
 
-/**
- * The words of a day separator: the app's `today` or `yesterday` label,
- * the weekday within the last week, the date this year, else the date with
- * its year, in `locale`.
- * @param {number} at
- * @param {{now: number, utcOffset?: number, timeZone?: string, locale?: string, labels?: {today?: string, yesterday?: string}}} options
- * @returns {string}
- */
-export function dayLabel(at, options) {
-  const { now, utcOffset = 0, timeZone, locale, labels = {} } = options ?? {};
-  if (!isFiniteNumber(at)) throw new TypeError('dayLabel: at must be a finite number of milliseconds');
-  if (!isFiniteNumber(now)) throw new TypeError('dayLabel: options.now must be a finite number of milliseconds');
-  const zone = makeZone(utcOffset, timeZone);
-  return labelFor(at, now, zone, formatters(locale, undefined, zone.tz), labels);
+// A day pill's own words: the app's formatter, else its `today` and
+// `yesterday`, else "" (the component's `formatDay` writes it).
+function dayWords(fields, format, labels) {
+  const own = format.day ? text(format.day(fields)) : '';
+  if (own) return own;
+  if (fields.daysAgo === 0) return text(labels.today);
+  if (fields.daysAgo === 1) return text(labels.yesterday);
+  return '';
 }
 
-function labelFor(at, now, zone, f, labels) {
-  const ago = zone.day(now) - zone.day(at);
-  const local = zone.date(at);
-  if (ago === 0 && text(labels.today)) return labels.today;
-  if (ago === 1 && text(labels.yesterday)) return labels.yesterday;
-  if (ago >= 0 && ago < 7) return f.weekday.format(local);
-  const sameYear = f.year.format(local) === f.year.format(zone.date(now));
-  return (sameYear ? f.date : f.dateYear).format(local);
+function checkFormat(format) {
+  for (const key of ['time', 'day']) {
+    if (format[key] !== undefined && typeof format[key] !== 'function') throw new TypeError(`prepareMessages: options.format.${key} must be a function`);
+  }
+  return format;
 }
 
 function checkRecord(r, i) {
@@ -134,7 +138,7 @@ function ratioOf(r) {
  * Turns the app's records (oldest first, or in any order: they are sorted by
  * `at`, then `id`) into exact-chat's `ChatMessage` rows.
  *
- * A record: `{id, at, authorId, authorName?, avatar?, body?, status?,
+ * A record: `{id, at, authorId, authorName?, initials?, avatar?, body?, status?,
  * image?, imageAlt?, imageWidth?, imageHeight?, replyTo?, replyPreview?,
  * deletable?}`. `replyTo` is the id of the message it answers; when that
  * message is not among `records` (not loaded yet), `replyPreview`
@@ -143,8 +147,10 @@ function ratioOf(r) {
  *
  * Options: `me` (the person's author id), `now` (ms, for Today and
  * Yesterday), `utcOffset` (minutes east of UTC) or `timeZone` (an IANA
- * zone, which wins: Exact's `exactTime().timeZone`), `locale` (Exact's
- * `exactTime().formatLocale` writes times in the device's hour cycle), `hour12`,
+ * zone, which wins: Exact's `exactTime().timeZone`), `locale` (for upper-casing
+ * initials), `format` (`time` and `day`, the app's own formatters, each given
+ * `{at, year, month, day, weekday, hour, minute, daysAgo, sameYear}` in local
+ * time; "" leaves it to Contract's `formatTime` or `formatDay`),
  * `labels` (`today`, `yesterday`, `you` for the person's own name in a
  * quote, `image` for a quoted picture with no words), `runGap` (ms between
  * two messages that still share a run, default five minutes) and
@@ -156,22 +162,26 @@ function ratioOf(r) {
  */
 export function prepareMessages(records, options) {
   if (!Array.isArray(records)) throw new TypeError('prepareMessages: records must be an array');
-  const { me = '', now, utcOffset = 0, timeZone, locale, hour12, labels = {}, runGap = DEFAULT_RUN_GAP, deletable = 'mine' } = options ?? {};
+  const { me = '', now, utcOffset = 0, timeZone, locale, format = {}, labels = {}, runGap = DEFAULT_RUN_GAP, deletable = 'mine' } = options ?? {};
   if (!isFiniteNumber(now)) throw new TypeError('prepareMessages: options.now must be a finite number of milliseconds');
-  const zone = makeZone(utcOffset, timeZone);
+  const wallOf = wallClock(utcOffset, timeZone);
   if (!['mine', 'all', 'none'].includes(deletable)) throw new TypeError('prepareMessages: options.deletable must be "mine", "all" or "none"');
   records.forEach(checkRecord);
-  const f = formatters(locale, hour12, zone.tz);
+  checkFormat(format);
+  const wallNow = wallOf(now);
   const sorted = [...records].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const walls = sorted.map((r) => wallOf(r.at));
   const byId = new Map(sorted.map((r) => [r.id, r]));
   const authorOf = (r) => (r.authorId === me ? text(labels.you) || text(r.authorName) : text(r.authorName));
   const quotedBody = (r) => text(r.body) || (text(r.image) ? text(labels.image) : '');
-  const sameRun = (a, b) => a !== undefined && b !== undefined && a.authorId === b.authorId
-    && zone.day(a.at) === zone.day(b.at) && Math.abs(b.at - a.at) <= runGap;
+  const sameDay = (i, j) => dayOf(walls[i]) === dayOf(walls[j]);
+  // Messages i and i + 1 share a run.
+  const joined = (i) => i >= 0 && i + 1 < sorted.length && sorted[i].authorId === sorted[i + 1].authorId
+    && sameDay(i, i + 1) && sorted[i + 1].at - sorted[i].at <= runGap;
   return sorted.map((r, i) => {
-    const prev = sorted[i - 1], next = sorted[i + 1];
     const mine = r.authorId === me;
-    const newDay = prev === undefined || zone.day(prev.at) !== zone.day(r.at);
+    const newDay = i === 0 || !sameDay(i - 1, i);
+    const fields = fieldsOf(r.at, walls[i], wallNow);
     const replyId = text(r.replyTo);
     const quoted = replyId ? byId.get(replyId) : undefined;
     const preview = r.replyPreview ?? {};
@@ -181,9 +191,12 @@ export function prepareMessages(records, options) {
       mine,
       author: text(r.authorName),
       avatar: text(r.avatar),
-      initials: initialsOf(r.authorName, locale),
-      time: f.time.format(zone.date(r.at)),
-      day: newDay ? labelFor(r.at, now, zone, f, labels) : '',
+      initials: text(r.initials) || initialsOf(r.authorName, locale),
+      wall: walls[i],
+      wallNow,
+      time: format.time ? text(format.time(fields)) : '',
+      newDay,
+      day: newDay ? dayWords(fields, format, labels) : '',
       status: mine ? text(r.status) : '',
       image: text(r.image),
       imageAlt: text(r.imageAlt),
@@ -192,8 +205,8 @@ export function prepareMessages(records, options) {
       replyAuthor: quoted ? authorOf(quoted) : text(preview.author),
       replyBody: shorten(quoted ? quotedBody(quoted) : text(preview.body)),
       deletable: canDelete(deletable, r, mine),
-      first: !sameRun(prev, r),
-      last: !sameRun(r, next),
+      first: !joined(i - 1),
+      last: !joined(i),
     };
   });
 }
