@@ -10,6 +10,6 @@
     },
   },
   "packages": {
-    "exact-chat": ["exact-chat@vendor/exact-chat-0.1.0.tgz", {}, "sha512-AR0qL0fKDj0Ix5wDpGkc7QTnneztT2DNMWkbgt5+42ZE4AxnORnunc2sDmSUp0oBndbya+cy/yi38XUT1eV60A=="],
+    "exact-chat": ["exact-chat@vendor/exact-chat-0.1.0.tgz", {}, "sha512-J0UxNUmWW3SQrDXnSvsPJozBsYFlcopKapZz9BFhdqGMXKJsPs38hJBgIpJDi/bu6f3x4dITQUqte3OIQFXZLQ=="],
   }
 }

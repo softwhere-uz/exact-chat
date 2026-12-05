@@ -67,18 +67,27 @@ Apart from times and days, the kit has no words of its own. Every other label, m
 
 ## Platform support
 
+What was run for 0.1.0, with the example on Exact `f7788c9e6` (`expo/exact` main, 2026-12-04):
+
 | Platform | Status |
 | --- | --- |
-| Web | Run: the example passes `bun exact.mjs verify` (12 contract tests, light and dark, two widths, the largest text size). |
-| Android | Run on an API 35 emulator: 10 of 10 contract tests (two more need a taller screen and are skipped there), plus light, dark, right to left, the menu and the keyboard by hand. |
-| Linux | Run headless: 8 of 12 contract tests. The other four open the menu with a right click or fling the list, which the Linux agent cannot drive; `tools/linux.test.contract` covers the same features there. See [Linux](#linux). |
-| iOS | Compiled for the simulator on Linux, not run. |
-| macOS | Not run (needs a Mac). |
-| Windows | Not run (needs Windows). |
+| iOS | **Run on an iPhone 12 (iOS 27.2.1)**, a development build made on Linux, driven through XCUITest: a message typed with the keyboard and sent (sending, then sent, then Ada's answer), a long press opened the context menu, and Reply put the quote bar over the composer. |
+| Android | **Run on an API 35 emulator (x86_64)**: `bun exact.mjs test android` passes 10 of 10 contract tests (the two day-pill tests need a 3000-point-tall screen and are skipped there). By hand: a message sent, the long-press menu, Reply. |
+| Web | `bun exact.mjs verify` clean: 12 contract tests, light and dark, two widths, the accessibility tree, the largest text size and `contract verify` (0 findings). |
+| Linux | Run headless: 11 of 12 contract tests. "Scrolling back loads older messages" drags the list in one step, which the Linux agent cannot drive ("no contact is down"); the same scroll passes on Android and the web. See [Linux](#linux). |
+| macOS, Windows | Not built, not run. |
+
+| iPhone: sent | iPhone: the menu | Android: the menu | Android: replying |
+| --- | --- | --- | --- |
+| <img src="docs/screenshots/ios-sent.png" width="200"> | <img src="docs/screenshots/ios-menu.png" width="200"> | <img src="docs/screenshots/android-menu.png" width="200"> | <img src="docs/screenshots/android-reply.png" width="200"> |
+
+| Web | Linux (headless) |
+| --- | --- |
+| <img src="docs/screenshots/web.png" width="200"> | <img src="docs/screenshots/linux.png" width="200"> |
 
 ### Linux
 
-Exact's Linux host presents no popover, so there a small button beside each message's time (named by `strings.actions`) opens the same Reply, Copy and Delete in a modal dialog. Its pictures are PNG and SVG only: a JPEG, GIF or WebP stays an empty box. Both are the host's limits on Exact `82be4bdc`.
+Exact's Linux host presents no popover, so there a small button beside each message's time (named by `strings.actions`) opens the same Reply, Copy and Delete in a modal dialog. Its pictures are PNG and SVG only: a JPEG, GIF or WebP stays an empty box. Both are the host's limits (last checked on Exact `f7788c9e6`).
 
 The kit has no native code, so the platforms that were not run get the same Contract as the ones that were. Each host still draws its own controls (the context menu, the field, the buttons), so try the example on a platform before you rely on it there.
 
@@ -86,17 +95,15 @@ The kit has no native code, so the platforms that were not run get the same Cont
 
 | exact-chat | Exact |
 | --- | --- |
-| 0.1.x | `main` at `82be4bdc` (November 2026) |
+| 0.1.x | `main` at `f7788c9e6` (December 2026). Written on `82be4bdc`; the move needed no change to the package. |
 
-Exact has no releases or tags. A later `main` will probably work, but only that one was tested.
+Exact has no releases or tags, so the package names the commit it was tested on.
 
 ## Installation
 
 ```sh
 bun add exact-chat
 ```
-
-Version 0.1.0 is not on npm yet (the name holds a 0.0.1 placeholder). Until then, pack this repository (`bun pm pack`) and add the tarball.
 
 Then use the components in `app.contract` and the helpers in `app.ts`:
 

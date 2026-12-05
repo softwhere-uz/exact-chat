@@ -4,9 +4,15 @@ All notable changes to this package are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the package uses
 [Semantic Versioning](https://semver.org/).
 
-## [0.1.0] - 2026-11-25 (not on npm yet)
+## [0.1.0] - 2026-12-06
 
-### Added
+The first npm release. Verified on Exact `f7788c9e6` (2026-12-04), with no change to the package: an iPhone 12
+(iOS 27.2.1) sent a message, opened the long-press menu and replied; an API 35 emulator passed 10 of 10 contract
+tests with `test android` (2 need a taller screen) and was driven by hand; the web passes `verify` clean (12 tests);
+Linux passes 11 of 12 (the one-step list drag is not drivable there). macOS and Windows were not built. The README
+has screenshots from each.
+
+### Added (first written 2026-11-25)
 
 - `ChatThread`: a whole conversation in one component. It has a virtualized transcript that opens at the newest
   message and follows each new one, load-older at the top with the reader's place kept, a typing indicator, a
